@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Cadastro de visita</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="manifest" href="/v/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Visitante">
+<meta name="theme-color" content="#242323">
+</head>
+<body>
+<header class="topbar"><div class="logo">V</div><div class="name">Portal</div><div class="tab">Visitante</div><div class="sp"></div><a class="btn secondary small" id="home-link" href="/v/" hidden>Minhas visitas</a></header>
+<main>
+  <div class="card" id="head"><h1 id="title">Cadastro de visita</h1><p id="intro"></p></div>
+
+  <section class="card" id="home" hidden>
+    <h1>Minhas visitas</h1>
+    <p class="muted">Convites que você abriu neste aparelho. Para um novo convite, abra o link que o morador enviou.</p>
+    <div id="visits"></div>
+  </section>
+  <div id="msg" role="status"></div>
+
+  <form class="card" id="form" hidden>
+    <label for="name">Nome</label><input id="name" maxlength="64" autocomplete="given-name" required>
+    <label for="surname">Sobrenome</label><input id="surname" maxlength="64" autocomplete="family-name" required>
+    <label for="phone">Telefone com DDD</label><input id="phone" type="tel" inputmode="tel" autocomplete="tel" required>
+    <label for="email">E-mail (opcional)</label><input id="email" type="email" autocomplete="email">
+    <label for="document">Número do documento (opcional)</label><input id="document" maxlength="20">
+    <div id="company-box" hidden><label for="company">Empresa (opcional)</label><input id="company" maxlength="64"></div>
+    <div id="plate-box" hidden><label for="plate">Placa do veículo (opcional)</label><input id="plate" maxlength="10" autocapitalize="characters"></div>
+    <label for="date">Data da visita</label><input id="date" type="date" required>
+    <label for="face">Foto do rosto</label>
+    <p>De frente, com boa iluminação, sem óculos escuros, boné ou máscara. É com ela que a portaria libera sua entrada.</p>
+    <input id="face" type="file" accept="image/*" capture="user" required>
+    <label for="doc">Foto do documento</label>
+    <input id="doc" type="file" accept="image/*" capture="environment" required>
+    <label class="check"><input id="lgpd" type="checkbox" required> Autorizo o uso destes dados e fotos apenas para liberar meu acesso ao condomínio (LGPD).</label>
+    <label class="check"><input id="save" type="checkbox"> Opcional: permito que o morador guarde meus dados e fotos para me convidar de novo sem novo cadastro. Posso pedir que apague quando quiser.</label>
+    <button type="submit" id="send">Enviar cadastro</button>
+  </form>
+
+  <section class="card" id="status" hidden>
+    <h2 id="status-title"></h2><p id="status-text"></p>
+    <div id="notify-box" hidden>
+      <p>Quer ser avisado no celular assim que o morador decidir?</p>
+      <button type="button" id="notify-btn">Receber aviso no celular</button>
+    </div>
+    <p class="muted" id="notify-on" hidden>Avisos ativados neste aparelho.</p>
+  </section>
+
+  <section class="card" id="install-box" hidden>
+    <h2>Instale o app do visitante</h2>
+    <p id="install-text">Acompanhe suas visitas pela tela inicial do celular, sem procurar o link de novo.</p>
+    <button type="button" id="install-btn" hidden>Instalar app</button>
+  </section>
+</main>
+<script src="/visitor.js"></script>
+</body>
+</html>
