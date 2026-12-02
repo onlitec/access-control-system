@@ -21,6 +21,9 @@ vi.mock('../src/notify/notifier', async (orig) => ({
     sendText: async (_d: unknown, body: string) => { sent.push(body); },
 }));
 
+const visitorPush = vi.fn(async (_inviteId: string, _p: { title: string; body: string; url?: string }) => 1);
+vi.mock('../src/push', () => ({ sendPush: async () => 0, sendVisitorPush: (id: string, p: any) => visitorPush(id, p) }));
+
 let svc: typeof import('../src/invites/service');
 let prisma: typeof import('../src/db').prisma;
 
@@ -164,6 +167,22 @@ describe('decisão do morador', () => {
         await svc.approveVisit(maria, visit.id);
         expect((await svc.cancelVisit(maria, visit.id)).status).toBe('CANCELLED');
         expect(hik.deleteAppointment).toHaveBeenCalledWith('771');
+    });
+
+    it('avisa o app do visitante ao aprovar, recusar e cancelar', async () => {
+        const a = await registered();
+        await svc.approveVisit(maria, a.visit.id);
+        expect(visitorPush).toHaveBeenLastCalledWith(a.invite.id, expect.objectContaining({ title: 'Acesso liberado', url: `/v/${a.invite.token}` }));
+        await svc.cancelVisit(maria, a.visit.id);
+        expect(visitorPush).toHaveBeenLastCalledWith(a.invite.id, expect.objectContaining({ title: 'Visita cancelada' }));
+        const b = await registered();
+        await svc.rejectVisit(maria, b.visit.id);
+        expect(visitorPush).toHaveBeenLastCalledWith(b.invite.id, expect.objectContaining({ title: 'Cadastro recusado' }));
+        visitorPush.mockClear();
+        const c = await registered();
+        hik.createAppointment.mockRejectedValueOnce(new Error('falhou'));
+        await expect(svc.approveVisit(maria, c.visit.id)).rejects.toThrow();
+        expect(visitorPush).not.toHaveBeenCalled();
     });
 
     it('só mostra as fotos ao dono do convite', async () => {

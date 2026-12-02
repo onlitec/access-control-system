@@ -42,6 +42,7 @@ model Invite {
   status       String   @default("OPEN") // OPEN | USED | CANCELLED
   createdAt    DateTime @default(now())
   visit        Visit?
+  visitorPush  VisitorPushSubscription[]
 
   @@index([residentId, createdAt])
 }
@@ -137,4 +138,17 @@ model ResidentCredential {
   lockedUntil       DateTime?
   passwordChangedAt DateTime  @default(now())
   createdAt         DateTime  @default(now())
+}
+
+// Aparelho do visitante que pediu aviso de aprovação/recusa de um convite (app do visitante, PWA).
+model VisitorPushSubscription {
+  id        String   @id @default(cuid())
+  inviteId  String
+  invite    Invite   @relation(fields: [inviteId], references: [id], onDelete: Cascade)
+  endpoint  String
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+
+  @@unique([inviteId, endpoint])
 }

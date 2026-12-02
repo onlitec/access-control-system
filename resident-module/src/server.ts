@@ -1,3 +1,4 @@
+import fs from 'fs';
 import path from 'path';
 import express from 'express';
 import helmet from 'helmet';
@@ -37,7 +38,38 @@ app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
 app.use('/api/auth', authRoutes);
 app.use('/api', invitesRoutes);
 const publicDir = path.resolve(__dirname, '..', 'public');
-app.get('/v/:token', (_req, res) => res.set('Referrer-Policy', 'no-referrer').sendFile(path.join(publicDir, 'visitor.html')));
+
+// ---------- app do visitante (PWA, escopo /v/) ----------
+const TOKEN_RE = /^[A-Za-z0-9_-]{16,64}$/;
+const visitorHtml = fs.readFileSync(path.join(publicDir, 'visitor.html'), 'utf8');
+/** A página do convite aponta para um manifesto que abre direto nesse convite quando o app é instalado. */
+const sendVisitorPage = (res: express.Response, token?: string) =>
+    res
+        .set({ 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-cache', 'Content-Type': 'text/html; charset=utf-8' })
+        .send(token ? visitorHtml.replace('href="/v/manifest.webmanifest"', `href="/v/manifest.webmanifest?t=${token}"`) : visitorHtml);
+
+app.get('/v/manifest.webmanifest', (req, res) => {
+    const t = typeof req.query.t === 'string' && TOKEN_RE.test(req.query.t) ? req.query.t : '';
+    res.type('application/manifest+json').set('Cache-Control', 'no-cache').json({
+        id: '/v/',
+        name: 'Visitante',
+        short_name: 'Visitante',
+        description: 'Cadastro e acompanhamento das suas visitas.',
+        lang: 'pt-BR',
+        start_url: t ? `/v/${t}` : '/v/',
+        scope: '/v/',
+        display: 'standalone',
+        background_color: '#f5f7fb',
+        theme_color: '#242323',
+        icons: [
+            { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+            { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+        ],
+    });
+});
+app.get('/v/sw.js', (_req, res) => res.set({ 'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/v/' }).sendFile(path.join(publicDir, 'visitor-sw.js')));
+app.get('/v/', (_req, res) => sendVisitorPage(res));
+app.get('/v/:token', (req, res) => sendVisitorPage(res, TOKEN_RE.test(req.params.token) ? req.params.token : undefined));
 app.use(express.static(publicDir));
 
 app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

@@ -10,7 +10,7 @@ import { SessionPayload } from '../auth/session';
 import { toE164Br } from '../utils/cpf';
 import { HttpError } from './errors';
 import { canManageResident, visibleResidentIds } from './family';
-import { sendPush } from '../push';
+import { sendPush, sendVisitorPush } from '../push';
 
 export { HttpError };
 
@@ -214,6 +214,21 @@ async function notifyResident(invite: Invite, visitorName: string): Promise<void
     await sendText(dest, message, 'Visitante aguardando aprovação');
 }
 
+/** Avisa o app do visitante (PWA) sobre a decisão. Sem inscrição, o visitante vê o resultado ao abrir o link. */
+function notifyVisitor(invite: Pick<Invite, 'id' | 'token'>, visit: Pick<Visit, 'status' | 'visitDate'>): void {
+    const day = visit.visitDate.split('-').reverse().join('/');
+    const text: Record<string, { title: string; body: string }> = {
+        APPROVED: { title: 'Acesso liberado', body: `Sua visita de ${day} foi aprovada. Na portaria, seu rosto será reconhecido.` },
+        REJECTED: { title: 'Cadastro recusado', body: 'O morador não aprovou este cadastro.' },
+        CANCELLED: { title: 'Visita cancelada', body: `O morador cancelou a visita de ${day}.` },
+    };
+    const msg = text[visit.status];
+    if (!msg) return;
+    void sendVisitorPush(invite.id, { ...msg, url: `/v/${invite.token}`, tag: `visita-${invite.id}` }).catch((err) =>
+        console.error('[invites] aviso ao visitante:', err.message),
+    );
+}
+
 // ---------- visitantes salvos ----------
 
 /** Guarda dados e fotos do visitante para novos convites, só se ele autorizou e o morador aprovou. */
@@ -297,7 +312,7 @@ export async function approveVisit(session: SessionPayload, id: string): Promise
     try {
         const created = await createAppointment(payload);
         await rememberVisitor(visit).catch((err) => console.error('[invites] visitante salvo:', err.message));
-        return await prisma.visit.update({
+        const approved = await prisma.visit.update({
             where: { id },
             data: {
                 status: 'APPROVED',
@@ -310,19 +325,23 @@ export async function approveVisit(session: SessionPayload, id: string): Promise
                 documentJpeg: null,
             },
         });
+        notifyVisitor(visit.invite, approved);
+        return approved;
     } catch (err: any) {
         return fail(`O HikCentral recusou o cadastro: ${err.message}`, 502);
     }
 }
 
 export async function rejectVisit(session: SessionPayload, id: string, reason?: string): Promise<Visit> {
-    await ownVisit(session, id);
+    const owned = await ownVisit(session, id);
     const res = await prisma.visit.updateMany({
         where: { id, status: 'PENDING_APPROVAL' },
         data: { status: 'REJECTED', rejectReason: reason?.trim().slice(0, 200) || null, decidedAt: new Date(), faceJpeg: null, documentJpeg: null },
     });
     if (res.count === 0) throw new HttpError(409, 'Este cadastro já foi decidido ou está em andamento.');
-    return prisma.visit.findUniqueOrThrow({ where: { id } });
+    const rejected = await prisma.visit.findUniqueOrThrow({ where: { id } });
+    notifyVisitor(owned.invite, rejected);
+    return rejected;
 }
 
 /** Cancela uma visita já aprovada e remove o agendamento (e o acesso) no HikCentral. */
@@ -336,7 +355,9 @@ export async function cancelVisit(session: SessionPayload, id: string): Promise<
             throw new HttpError(502, `O HikCentral não removeu o agendamento: ${err.message}`);
         }
     }
-    return prisma.visit.update({ where: { id }, data: { status: 'CANCELLED', decidedAt: new Date() } });
+    const cancelled = await prisma.visit.update({ where: { id }, data: { status: 'CANCELLED', decidedAt: new Date() } });
+    notifyVisitor(visit.invite, cancelled);
+    return cancelled;
 }
 
 // ---------- listagens ----------

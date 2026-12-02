@@ -19,13 +19,18 @@ export interface SubscriptionInput {
     keys?: { p256dh?: unknown; auth?: unknown };
 }
 
-export async function saveSubscription(residentId: string, sub: SubscriptionInput, userAgent?: string): Promise<void> {
-    const endpoint = typeof sub.endpoint === 'string' ? sub.endpoint : '';
-    const p256dh = typeof sub.keys?.p256dh === 'string' ? sub.keys.p256dh : '';
-    const auth = typeof sub.keys?.auth === 'string' ? sub.keys.auth : '';
-    if (!/^https:\/\//.test(endpoint) || endpoint.length > 1000 || !p256dh || !auth) {
+function parseSubscription(sub: SubscriptionInput): { endpoint: string; p256dh: string; auth: string } {
+    const endpoint = typeof sub?.endpoint === 'string' ? sub.endpoint : '';
+    const p256dh = typeof sub?.keys?.p256dh === 'string' ? sub.keys.p256dh : '';
+    const auth = typeof sub?.keys?.auth === 'string' ? sub.keys.auth : '';
+    if (!/^https:\/\//.test(endpoint) || endpoint.length > 1000 || !p256dh || p256dh.length > 200 || !auth || auth.length > 100) {
         throw new Error('Inscrição inválida.');
     }
+    return { endpoint, p256dh, auth };
+}
+
+export async function saveSubscription(residentId: string, sub: SubscriptionInput, userAgent?: string): Promise<void> {
+    const { endpoint, p256dh, auth } = parseSubscription(sub);
     const ua = userAgent?.slice(0, 200) || null;
     await prisma.pushSubscription.upsert({
         where: { endpoint },
@@ -34,15 +39,28 @@ export async function saveSubscription(residentId: string, sub: SubscriptionInpu
     });
 }
 
+/** Aparelho do visitante que quer ser avisado da decisão sobre um convite. Limite de aparelhos por convite. */
+export async function saveVisitorSubscription(inviteId: string, sub: SubscriptionInput): Promise<void> {
+    const { endpoint, p256dh, auth } = parseSubscription(sub);
+    const existing = await prisma.visitorPushSubscription.count({ where: { inviteId } });
+    const same = await prisma.visitorPushSubscription.findUnique({ where: { inviteId_endpoint: { inviteId, endpoint } } });
+    if (!same && existing >= 5) throw new Error('Limite de aparelhos para este convite.');
+    await prisma.visitorPushSubscription.upsert({
+        where: { inviteId_endpoint: { inviteId, endpoint } },
+        create: { inviteId, endpoint, p256dh, auth },
+        update: { p256dh, auth },
+    });
+}
+
 export async function removeSubscription(residentId: string, endpoint: string): Promise<void> {
     await prisma.pushSubscription.deleteMany({ where: { residentId, endpoint } });
 }
 
-/** Envia push a todos os aparelhos dos moradores. Inscrições expiradas (404/410) são apagadas. */
-export async function sendPush(residentIds: string[], payload: { title: string; body: string; url?: string }): Promise<number> {
-    if (!pushEnabled() || residentIds.length === 0) return 0;
+type PushTarget = { endpoint: string; p256dh: string; auth: string };
+type Payload = { title: string; body: string; url?: string; tag?: string };
+
+async function deliver(subs: PushTarget[], payload: Payload, onGone: (endpoint: string) => Promise<unknown>): Promise<number> {
     setup();
-    const subs = await prisma.pushSubscription.findMany({ where: { residentId: { in: residentIds } } });
     let sent = 0;
     await Promise.all(
         subs.map(async (s) => {
@@ -51,7 +69,7 @@ export async function sendPush(residentIds: string[], payload: { title: string; 
                 sent++;
             } catch (err: any) {
                 if (err?.statusCode === 404 || err?.statusCode === 410) {
-                    await prisma.pushSubscription.deleteMany({ where: { endpoint: s.endpoint } });
+                    await onGone(s.endpoint);
                 } else {
                     console.error('[push] falha:', err?.statusCode || err?.message);
                 }
@@ -59,4 +77,18 @@ export async function sendPush(residentIds: string[], payload: { title: string; 
         }),
     );
     return sent;
+}
+
+/** Envia push a todos os aparelhos dos moradores. Inscrições expiradas (404/410) são apagadas. */
+export async function sendPush(residentIds: string[], payload: Payload): Promise<number> {
+    if (!pushEnabled() || residentIds.length === 0) return 0;
+    const subs = await prisma.pushSubscription.findMany({ where: { residentId: { in: residentIds } } });
+    return deliver(subs, payload, (endpoint) => prisma.pushSubscription.deleteMany({ where: { endpoint } }));
+}
+
+/** Envia push aos aparelhos do visitante que acompanham este convite. */
+export async function sendVisitorPush(inviteId: string, payload: Payload): Promise<number> {
+    if (!pushEnabled()) return 0;
+    const subs = await prisma.visitorPushSubscription.findMany({ where: { inviteId } });
+    return deliver(subs, payload, (endpoint) => prisma.visitorPushSubscription.deleteMany({ where: { inviteId, endpoint } }));
 }

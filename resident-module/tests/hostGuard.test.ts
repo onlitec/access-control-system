@@ -4,8 +4,8 @@ import { visitorHostGuard } from '../src/hostGuard';
 function run(guard: ReturnType<typeof visitorHostGuard>, host: string, path: string) {
     let status = 200;
     let nexted = false;
-    const res: any = { status(c: number) { status = c; return res; }, json() { return res; } };
-    guard({ headers: { host }, path } as any, res, () => { nexted = true; });
+    const res: any = { status(c: number) { status = c; return res; }, json() { return res; }, redirect(c: number) { status = c; return res; } };
+    guard({ headers: { host }, path, method: 'GET' } as any, res, () => { nexted = true; });
     return nexted ? 200 : status;
 }
 
@@ -13,9 +13,10 @@ describe('visitorHostGuard', () => {
     const guard = visitorHostGuard('https://visitantes.x.com', 'https://app.x.com');
 
     it('no endereço do visitante só passa o que o visitante usa', () => {
-        for (const p of ['/v/abc', '/api/public/invite/abc', '/api/health', '/visitor.js', '/style.css'])
+        for (const p of ['/v/abc', '/v/', '/v/sw.js', '/v/manifest.webmanifest', '/api/public/invite/abc', '/api/health', '/visitor.js', '/style.css'])
             expect(run(guard, 'visitantes.x.com', p)).toBe(200);
-        for (const p of ['/', '/app.html', '/api/invites', '/api/auth/login', '/sw.js'])
+        expect(run(guard, 'visitantes.x.com', '/')).toBe(302);
+        for (const p of ['/app.html', '/visitor-sw.js', '/api/invites', '/api/auth/login', '/sw.js'])
             expect(run(guard, 'visitantes.x.com', p)).toBe(404);
     });
 

@@ -14,6 +14,8 @@ export function visitorHostGuard(visitorUrl: string, residentUrl: string) {
     return (req: Request, res: Response, next: NextFunction) => {
         if (!active || (req.headers.host || '').toLowerCase() !== visitorHost) return next();
         if (VISITOR_PATHS.some((re) => re.test(req.path))) return next();
+        // O endereço do visitante abre direto no app do visitante.
+        if (req.method === 'GET' && (req.path === '/' || req.path === '/v')) return res.redirect(302, '/v/');
         res.status(404).json({ error: 'Não encontrado.' });
     };
 }

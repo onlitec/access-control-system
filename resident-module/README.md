@@ -14,6 +14,8 @@ HikCentral 3.1.1; não depende do restante do OnliAcesso. A proposta completa es
   (WhatsApp/e-mail do próprio aparelho ou envio pelo servidor), vê os cadastros e aprova, recusa ou cancela.
 - Visitante (`/v/<token>`): preenche nome, telefone, data, foto do rosto e do documento (e placa, se permitido)
   e acompanha o status. O navegador reduz a foto do rosto para caber no limite do HikCentral (JPG de 10 a 100 KB).
+  O app do visitante também é um PWA (escopo `/v/`): pode ser instalado pelo link do convite, abre direto nesse
+  convite, lista em `/v/` as visitas abertas no aparelho e avisa por push quando o morador aprova, recusa ou cancela.
 - Aprovar cria o agendamento no HikCentral (`v2/appointment`) com o morador como visitado e o nível de visitante da
   torre dele (ou o padrão). Cancelar apaga o agendamento. Se o HikCentral recusar, o cadastro volta a ficar
   pendente com o motivo, e o morador pode tentar de novo.
@@ -58,4 +60,5 @@ PWA com push e instalador Windows.
 - **Banco automático:** `migrations/NNN_*.sql` são aplicadas ao iniciar (tabela `_migrations`); não precisa da CLI do Prisma no servidor. Ao mudar o `schema.prisma`, gere a próxima migração com `prisma migrate diff --from-schema-datamodel <schema anterior> --to-schema-datamodel prisma/schema.prisma --script`.
 - **PWA:** `public/manifest.webmanifest`, `sw.js` (cache do casco, `/api` nunca em cache) e botão "Ativar notificações" no `app.html`.
 - **Push:** defina `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY` (`npm run vapid` gera o par). Quando um visitante conclui o cadastro, o morador e seus responsáveis de família recebem push; se nenhum aparelho estiver inscrito, o aviso segue por WhatsApp/e-mail.
+- **PWA do visitante:** manifesto em `/v/manifest.webmanifest` (gerado pelo servidor; `?t=<token>` faz o app instalado abrir no convite), service worker `/v/sw.js` (`public/visitor-sw.js`, escopo `/v/`) e botão "Receber aviso no celular" depois do cadastro. A inscrição fica presa ao convite (`VisitorPushSubscription`, até 5 aparelhos, apagada junto com o convite). No iPhone o push só funciona com o app adicionado à Tela de Início (iOS 16.4+), e a página explica isso. No endereço do visitante (`VISITOR_URL`), a raiz redireciona para `/v/`.
 - **Instalador Windows:** veja `installer/INSTALACAO.md`.

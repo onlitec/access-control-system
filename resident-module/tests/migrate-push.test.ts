@@ -26,12 +26,13 @@ const sub = (n: string) => ({ endpoint: `https://push.example.com/${n}`, keys: {
 
 describe('migrações', () => {
     it('cria o banco do zero, uma vez só, e todas as tabelas do schema funcionam', async () => {
-        expect(await migrate.runMigrations(prisma)).toEqual(['001_init.sql', '002_password_login.sql']);
+        expect(await migrate.runMigrations(prisma)).toEqual(['001_init.sql', '002_password_login.sql', '003_visitor_push.sql']);
         expect(await migrate.runMigrations(prisma)).toEqual([]);
         expect(await prisma.invite.count()).toBe(0);
         expect(await prisma.pushSubscription.count()).toBe(0);
         expect(await prisma.familyLink.count()).toBe(0);
         expect(await prisma.residentCredential.count()).toBe(0);
+        expect(await prisma.visitorPushSubscription.count()).toBe(0);
         expect(await prisma.loginCode.count({ where: { purpose: 'LOGIN' } })).toBe(0);
     });
 
@@ -68,5 +69,44 @@ describe('push', () => {
         expect(await prisma.pushSubscription.count({ where: { endpoint: 'https://push.example.com/c' } })).toBe(1);
         await push.removeSubscription('3', 'https://push.example.com/c');
         expect(await prisma.pushSubscription.count({ where: { endpoint: 'https://push.example.com/c' } })).toBe(0);
+    });
+});
+
+describe('push do visitante', () => {
+    const invite = (token: string) =>
+        prisma.invite.create({ data: { token, residentId: '10', residentName: 'Ana', validFrom: new Date(), validUntil: new Date(Date.now() + 864e5) } });
+
+    it('guarda o aparelho por convite, sem duplicar, e limita a 5 aparelhos', async () => {
+        const inv = await invite('tok-visitante-aaaaaaaa');
+        await push.saveVisitorSubscription(inv.id, sub('v1'));
+        await push.saveVisitorSubscription(inv.id, sub('v1'));
+        expect(await prisma.visitorPushSubscription.count({ where: { inviteId: inv.id } })).toBe(1);
+        for (const n of ['v2', 'v3', 'v4', 'v5']) await push.saveVisitorSubscription(inv.id, sub(n));
+        await expect(push.saveVisitorSubscription(inv.id, sub('v6'))).rejects.toThrow();
+        await push.saveVisitorSubscription(inv.id, sub('v5')); // o mesmo aparelho ainda pode renovar
+        await expect(push.saveVisitorSubscription(inv.id, { endpoint: 'http://x', keys: { p256dh: 'k', auth: 'a' } })).rejects.toThrow();
+    });
+
+    it('envia só aos aparelhos do convite e apaga inscrição expirada', async () => {
+        const a = await invite('tok-visitante-bbbbbbbb');
+        const b = await invite('tok-visitante-cccccccc');
+        await push.saveVisitorSubscription(a.id, sub('va'));
+        await push.saveVisitorSubscription(a.id, sub('vgone'));
+        await push.saveVisitorSubscription(b.id, sub('vb'));
+        send.mockReset();
+        send.mockImplementation(async (s: { endpoint: string }) => {
+            if (s.endpoint.endsWith('/vgone')) throw Object.assign(new Error('gone'), { statusCode: 410 });
+        });
+        expect(await push.sendVisitorPush(a.id, { title: 'Acesso liberado', body: 'x', url: '/v/tok' })).toBe(1);
+        expect(send).toHaveBeenCalledTimes(2);
+        expect(await prisma.visitorPushSubscription.count({ where: { inviteId: a.id } })).toBe(1);
+        expect(await prisma.visitorPushSubscription.count({ where: { inviteId: b.id } })).toBe(1);
+    });
+
+    it('apagar o convite apaga as inscrições dele', async () => {
+        const inv = await invite('tok-visitante-dddddddd');
+        await push.saveVisitorSubscription(inv.id, sub('vd'));
+        await prisma.invite.delete({ where: { id: inv.id } });
+        expect(await prisma.visitorPushSubscription.count({ where: { inviteId: inv.id } })).toBe(0);
     });
 });

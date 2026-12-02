@@ -6,12 +6,23 @@
 <meta name="referrer" content="no-referrer">
 <title>Cadastro de visita</title>
 <link rel="stylesheet" href="/style.css">
+<link rel="manifest" href="/v/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Visitante">
 <meta name="theme-color" content="#242323">
 </head>
 <body>
-<header class="topbar"><div class="logo">V</div><div class="name">Portal</div><div class="tab">Cadastro de visitante</div></header>
+<header class="topbar"><div class="logo">V</div><div class="name">Portal</div><div class="tab">Visitante</div><div class="sp"></div><a class="btn secondary small" id="home-link" href="/v/" hidden>Minhas visitas</a></header>
 <main>
-  <div class="card"><h1 id="title">Cadastro de visita</h1><p id="intro"></p></div>
+  <div class="card" id="head"><h1 id="title">Cadastro de visita</h1><p id="intro"></p></div>
+
+  <section class="card" id="home" hidden>
+    <h1>Minhas visitas</h1>
+    <p class="muted">Convites que você abriu neste aparelho. Para um novo convite, abra o link que o morador enviou.</p>
+    <div id="visits"></div>
+  </section>
   <div id="msg" role="status"></div>
 
   <form class="card" id="form" hidden>
@@ -33,7 +44,20 @@
     <button type="submit" id="send">Enviar cadastro</button>
   </form>
 
-  <section class="card" id="status" hidden><h2 id="status-title"></h2><p id="status-text"></p></section>
+  <section class="card" id="status" hidden>
+    <h2 id="status-title"></h2><p id="status-text"></p>
+    <div id="notify-box" hidden>
+      <p>Quer ser avisado no celular assim que o morador decidir?</p>
+      <button type="button" id="notify-btn">Receber aviso no celular</button>
+    </div>
+    <p class="muted" id="notify-on" hidden>Avisos ativados neste aparelho.</p>
+  </section>
+
+  <section class="card" id="install-box" hidden>
+    <h2>Instale o app do visitante</h2>
+    <p id="install-text">Acompanhe suas visitas pela tela inicial do celular, sem procurar o link de novo.</p>
+    <button type="button" id="install-btn" hidden>Instalar app</button>
+  </section>
 </main>
 <script src="/visitor.js"></script>
 </body>
